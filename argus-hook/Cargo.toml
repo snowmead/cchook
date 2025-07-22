@@ -1,0 +1,21 @@
+[package]
+name = "argus-hook"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+cchook = { path = "../cchook" }
+rig-core = { version = "0.15.1" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+clap = { version = "4.5.41", features = ["derive", "env"] }
+anyhow = { workspace = true }
+thiserror = "2.0"
+async-trait = "0.1"
+tempfile = "3.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+schemars = "0.8"
+dotenv = "0.15"
+zeroize = { version = "1.8", features = ["derive"] }
