@@ -35,6 +35,8 @@ pub enum Decision {
     Approve,
     /// Block the tool execution
     Block,
+    /// Ask the user for permission
+    Ask,
     /// Continue normal execution (for non-PreToolUse hooks)
     Continue,
     /// Stop execution
@@ -106,6 +108,21 @@ impl Response {
         }
     }
 
+    /// Ask the user for permission (exit code 2 with ask decision)
+    ///
+    /// The provided message will be shown to the user, prompting them to
+    /// approve or deny the action.
+    pub fn ask(reason: impl Into<String>) -> Self {
+        let msg = reason.into();
+        Self {
+            exit_code: ExitCode::BLOCKING,
+            decision: Decision::Ask,
+            agent_message: Some(msg.clone()),
+            user_message: Some(msg),
+            suppress_output: false,
+        }
+    }
+
     /// Continue execution (for non-PreToolUse hooks)
     pub fn continue_execution() -> Self {
         Self {
@@ -154,8 +171,8 @@ impl Response {
                 // For approvals, just set as agent message
                 self.agent_message = Some(msg);
             }
-            Decision::Block | Decision::Stop => {
-                // For blocks, update both messages
+            Decision::Block | Decision::Stop | Decision::Ask => {
+                // For blocks and asks, update both messages
                 self.agent_message = Some(msg.clone());
                 self.user_message = Some(msg);
             }
@@ -231,6 +248,12 @@ impl Response {
                     obj.insert("reason".to_string(), reason.clone().into());
                 }
             }
+            Decision::Ask => {
+                obj.insert("decision".to_string(), "ask".into());
+                if let Some(reason) = &self.agent_message {
+                    obj.insert("reason".to_string(), reason.clone().into());
+                }
+            }
             Decision::Continue => {
                 obj.insert("continue".to_string(), true.into());
             }
@@ -259,7 +282,7 @@ impl fmt::Display for Response {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:?}", self.decision)?;
         if let Some(msg) = &self.agent_message {
-            write!(f, ": {}", msg)?;
+            write!(f, ": {msg}")?;
         }
         Ok(())
     }
@@ -312,5 +335,24 @@ mod tests {
         let json = block.to_json();
         assert_eq!(json["decision"], "block");
         assert_eq!(json["reason"], "Denied");
+    }
+
+    #[test]
+    fn test_ask_decision() {
+        let response = Response::ask("Need user confirmation");
+        assert_eq!(response.exit_code, ExitCode::BLOCKING);
+        assert_eq!(response.decision, Decision::Ask);
+        assert_eq!(
+            response.agent_message.as_deref(),
+            Some("Need user confirmation")
+        );
+        assert_eq!(
+            response.user_message.as_deref(),
+            Some("Need user confirmation")
+        );
+
+        let json = response.to_json();
+        assert_eq!(json["decision"], "ask");
+        assert_eq!(json["reason"], "Need user confirmation");
     }
 }

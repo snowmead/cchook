@@ -3,6 +3,7 @@
 //! This module provides a logger that writes debug information to session-specific
 //! log files, allowing hook developers to trace execution and debug issues.
 
+use crate::env::Environment;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
@@ -58,9 +59,12 @@ pub struct DebugConfig {
 
 impl Default for DebugConfig {
     fn default() -> Self {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
+        let log_dir = Environment::debug_log_dir()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/tmp/.claude/hooks/debug"));
+
         Self {
-            log_dir: PathBuf::from(home).join(".claude/hooks/debug"),
+            log_dir,
             max_size: 10 * 1024 * 1024, // 10MB
             format: DebugFormat::Both,
             max_files: 5,
@@ -242,7 +246,7 @@ impl DebugLogger {
     /// Rotate a single log file
     async fn rotate_file(&self, path: &Path) -> io::Result<()> {
         // Close current file
-        let is_text = path.extension().map_or(false, |ext| ext == "log");
+        let is_text = path.extension().is_some_and(|ext| ext == "log");
         if is_text {
             *self.text_file.lock().await = None;
         } else {
@@ -283,16 +287,16 @@ pub fn view_session_logs(session_id: &str, format: DebugFormat) -> io::Result<St
     let mut output = String::new();
 
     if matches!(format, DebugFormat::Text | DebugFormat::Both) {
-        let path = config.log_dir.join(format!("{}.log", session_id));
+        let path = config.log_dir.join(format!("{session_id}.log"));
         if path.exists() {
             output.push_str("=== Text Log ===\n");
             output.push_str(&fs::read_to_string(path)?);
-            output.push_str("\n");
+            output.push('\n');
         }
     }
 
     if matches!(format, DebugFormat::JsonLines | DebugFormat::Both) {
-        let path = config.log_dir.join(format!("{}.jsonl", session_id));
+        let path = config.log_dir.join(format!("{session_id}.jsonl"));
         if path.exists() {
             output.push_str("=== JSON Log ===\n");
             let content = fs::read_to_string(path)?;
@@ -306,7 +310,7 @@ pub fn view_session_logs(session_id: &str, format: DebugFormat) -> io::Result<St
                         entry.message
                     ));
                     if let Some(ctx) = entry.context {
-                        output.push_str(&format!("  Context: {:?}\n", ctx));
+                        output.push_str(&format!("  Context: {ctx:?}\n"));
                     }
                 }
             }

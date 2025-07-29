@@ -1,4 +1,5 @@
 //! # Claude Code Hook Framework
+#![allow(clippy::result_large_err)]
 //!
 //! A framework for building hooks that integrate with Claude Code's tool execution lifecycle.
 //!
@@ -8,6 +9,9 @@
 //! - Intercept tool calls before execution (PreToolUse)
 //! - Process results after execution (PostToolUse)  
 //! - Handle notifications and lifecycle events
+//! - Ask users for permission with the new "ask" decision type
+//! - Access additional context in UserPromptSubmit events
+//! - Read environment variables including CLAUDE_PROJECT_DIR
 //! - Log debug information to per-session files
 //!
 //! ## Example
@@ -52,7 +56,7 @@
 //! ## Exit Code Behavior
 //!
 //! - **Exit 0**: Success - tool proceeds normally
-//! - **Exit 2**: Block - stderr shown to agent, tool blocked  
+//! - **Exit 2**: Block - stderr shown to agent, tool blocked (also used for "ask" decision)
 //! - **Exit 1**: Debug - stderr shown to user only
 //!
 //! ## Debug Logging
@@ -61,6 +65,7 @@
 //! to per-session files for troubleshooting without affecting the agent.
 
 pub mod debug;
+pub mod env;
 pub mod error;
 pub mod event;
 pub mod macros;
@@ -72,15 +77,18 @@ pub mod state;
 
 // Public exports
 pub use debug::{DebugConfig, DebugFormat, DebugLogger, LogLevel};
+pub use env::Environment;
 pub use error::{ErrorExt, ErrorKind, HookError};
 pub use event::{Event, EventKind, Metadata, SessionInfo, ToolInfo};
 pub use models::{
     Decision, ExtraFields, HookEvent, HookInput, HookResponse, PreCompactTrigger, ToolName,
 };
-pub use params::{ExtractParams, BashParams, EditParams, ReadParams, WriteParams};
+pub use params::{BashParams, EditParams, ExtractParams, ReadParams, WriteParams};
 pub use response::{ExitCode, Response};
 pub use runner::{HookConfig, HookRunner, HookRunnerBuilder};
-pub use state::{StateStore, StoreMetadata, MemoryStore, FileStore, DynamicStore, StateStoreBuilder};
+pub use state::{
+    DynamicStore, FileStore, MemoryStore, StateStore, StateStoreBuilder, StoreMetadata,
+};
 
 use async_trait::async_trait;
 

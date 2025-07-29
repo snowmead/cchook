@@ -30,7 +30,7 @@ pub enum ErrorKind {
 }
 
 /// Context information for errors
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ErrorContext {
     /// Additional details about the error
     pub details: Option<String>,
@@ -40,17 +40,6 @@ pub struct ErrorContext {
     pub recoverable: bool,
     /// Stack trace or technical details
     pub technical_details: Option<String>,
-}
-
-impl Default for ErrorContext {
-    fn default() -> Self {
-        Self {
-            details: None,
-            suggestion: None,
-            recoverable: false,
-            technical_details: None,
-        }
-    }
 }
 
 /// Hook error with automatic response mapping
@@ -137,7 +126,7 @@ impl HookError {
             source: None,
         }
     }
-    
+
     /// Create a state error
     pub fn state(message: impl Into<String>) -> Self {
         Self {
@@ -150,7 +139,7 @@ impl HookError {
             source: None,
         }
     }
-    
+
     /// Create an invalid parameters error
     pub fn invalid_params(message: impl Into<String>) -> Self {
         Self {
@@ -191,14 +180,14 @@ impl HookError {
             ErrorKind::PolicyViolation => {
                 let mut msg = self.message.clone();
                 if let Some(details) = &self.context.details {
-                    msg.push_str(&format!(" - {}", details));
+                    msg.push_str(&format!(" - {details}"));
                 }
                 Response::block(msg)
             }
             ErrorKind::Configuration => {
                 let mut msg = format!("Configuration error: {}", self.message);
                 if let Some(suggestion) = &self.context.suggestion {
-                    msg.push_str(&format!(". {}", suggestion));
+                    msg.push_str(&format!(". {suggestion}"));
                 }
                 Response::block(msg)
             }
@@ -208,7 +197,7 @@ impl HookError {
             ErrorKind::Validation => {
                 let mut msg = format!("Validation failed: {}", self.message);
                 if let Some(details) = &self.context.details {
-                    msg.push_str(&format!(". {}", details));
+                    msg.push_str(&format!(". {details}"));
                 }
                 Response::block(msg)
             }
@@ -216,7 +205,7 @@ impl HookError {
                 // Internal errors show to user only
                 let mut msg = format!("Internal error: {}", self.message);
                 if let Some(tech) = &self.context.technical_details {
-                    msg.push_str(&format!("\nTechnical details: {}", tech));
+                    msg.push_str(&format!("\nTechnical details: {tech}"));
                 }
                 Response::debug_error(msg)
             }
@@ -228,14 +217,14 @@ impl HookError {
             ErrorKind::StateError => {
                 let mut msg = format!("State storage error: {}", self.message);
                 if let Some(suggestion) = &self.context.suggestion {
-                    msg.push_str(&format!(". {}", suggestion));
+                    msg.push_str(&format!(". {suggestion}"));
                 }
                 Response::block(msg)
             }
             ErrorKind::InvalidParameters => {
                 let mut msg = format!("Invalid parameters: {}", self.message);
                 if let Some(details) = &self.context.details {
-                    msg.push_str(&format!(". {}", details));
+                    msg.push_str(&format!(". {details}"));
                 }
                 Response::block(msg)
             }
@@ -256,19 +245,19 @@ impl HookError {
         let mut message = format!("{:?}: {}", self.kind, self.message);
 
         if let Some(details) = &self.context.details {
-            message.push_str(&format!("\nDetails: {}", details));
+            message.push_str(&format!("\nDetails: {details}"));
         }
 
         if let Some(suggestion) = &self.context.suggestion {
-            message.push_str(&format!("\nSuggestion: {}", suggestion));
+            message.push_str(&format!("\nSuggestion: {suggestion}"));
         }
 
         if let Some(tech) = &self.context.technical_details {
-            message.push_str(&format!("\nTechnical: {}", tech));
+            message.push_str(&format!("\nTechnical: {tech}"));
         }
 
         if let Some(source) = &self.source {
-            message.push_str(&format!("\nCaused by: {}", source));
+            message.push_str(&format!("\nCaused by: {source}"));
         }
 
         logger.log(level, message).await
@@ -371,23 +360,23 @@ pub enum Error {
     /// State storage error
     #[error("State error: {0}")]
     StateError(String),
-    
+
     /// Configuration error
     #[error("Configuration error: {0}")]
     ConfigError(String),
-    
+
     /// Invalid parameters
     #[error("Invalid parameters: {0}")]
     InvalidParameters(String),
-    
+
     /// IO error
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
-    
+
     /// JSON error
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
-    
+
     /// Other error
     #[error("{0}")]
     Other(String),

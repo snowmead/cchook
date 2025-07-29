@@ -4,6 +4,7 @@
 //! per-session debug logging and improved error handling.
 
 use crate::debug::{DebugConfig, DebugLogger};
+use crate::env::Environment;
 use crate::event::Event;
 use crate::response::Response;
 use crate::{Hook, HookInput};
@@ -22,7 +23,7 @@ pub struct HookConfig {
 impl Default for HookConfig {
     fn default() -> Self {
         Self {
-            debug: std::env::var("ARGUS_DEBUG").is_ok() || std::env::var("HOOK_DEBUG").is_ok(),
+            debug: Environment::debug_enabled(),
             debug_config: DebugConfig::default(),
         }
     }
@@ -70,14 +71,14 @@ impl<H: Hook> HookRunner<H> {
         let mut input_buffer = String::new();
         if let Err(e) = input.read_to_string(&mut input_buffer) {
             error!("Failed to read input: {}", e);
-            self.exit_with_error(format!("Failed to read input: {}", e));
+            self.exit_with_error(format!("Failed to read input: {e}"));
         }
 
         let hook_input: HookInput = match serde_json::from_str(&input_buffer) {
             Ok(input) => input,
             Err(e) => {
                 error!("Failed to parse input JSON: {}", e);
-                self.exit_with_error(format!("Invalid input JSON: {}", e));
+                self.exit_with_error(format!("Invalid input JSON: {e}"));
             }
         };
 
@@ -95,16 +96,17 @@ impl<H: Hook> HookRunner<H> {
                     if let Err(e) = logger
                         .info(format!(
                             "Hook started - Event: {:?}, Tool: {:?}",
-                            event.kind, event.tool.as_ref().map(|t| &t.name)
+                            event.kind,
+                            event.tool.as_ref().map(|t| &t.name)
                         ))
                         .await
                     {
-                        eprintln!("Warning: Failed to write to debug log: {}", e);
+                        eprintln!("Warning: Failed to write to debug log: {e}");
                     }
                     Some(logger)
                 }
                 Err(e) => {
-                    eprintln!("Warning: Failed to create debug logger: {}", e);
+                    eprintln!("Warning: Failed to create debug logger: {e}");
                     None
                 }
             }
@@ -117,11 +119,11 @@ impl<H: Hook> HookRunner<H> {
             error!("Hook initialization failed: {}", e);
             if let Some(ref logger) = logger {
                 logger
-                    .error(format!("Initialization failed: {}", e))
+                    .error(format!("Initialization failed: {e}"))
                     .await
                     .ok();
             }
-            self.exit_with_error(format!("Hook initialization failed: {}", e));
+            self.exit_with_error(format!("Hook initialization failed: {e}"));
         }
 
         // Get event type and tool name from the enum
@@ -131,7 +133,7 @@ impl<H: Hook> HookRunner<H> {
             HookInput::PostToolUse { tool_name, .. } => Some(tool_name),
             _ => None,
         };
-        
+
         info!(
             "Processing {:?} event for tool: {:?}",
             event_type, tool_name
@@ -151,7 +153,7 @@ impl<H: Hook> HookRunner<H> {
         if let Err(e) = self.hook.cleanup().await {
             error!("Hook cleanup failed: {}", e);
             if let Some(ref logger) = logger {
-                logger.error(format!("Cleanup failed: {}", e)).await.ok();
+                logger.error(format!("Cleanup failed: {e}")).await.ok();
             }
             // Continue anyway, don't fail on cleanup
         }
@@ -172,11 +174,11 @@ impl<H: Hook> HookRunner<H> {
                 // Success - output JSON and exit 0
                 match serde_json::to_string(&json_output) {
                     Ok(json) => {
-                        println!("{}", json);
+                        println!("{json}");
                         std::process::exit(0);
                     }
                     Err(e) => {
-                        eprintln!("Failed to serialize response: {}", e);
+                        eprintln!("Failed to serialize response: {e}");
                         std::process::exit(1);
                     }
                 }
@@ -184,15 +186,15 @@ impl<H: Hook> HookRunner<H> {
             ExitCode::BLOCKING => {
                 // Blocking - show message to agent via stderr, output JSON, exit 2
                 if let Some(msg) = &response.agent_message {
-                    eprintln!("{}", msg);
+                    eprintln!("{msg}");
                 }
                 match serde_json::to_string(&json_output) {
                     Ok(json) => {
-                        println!("{}", json);
+                        println!("{json}");
                         std::process::exit(2);
                     }
                     Err(e) => {
-                        eprintln!("Failed to serialize response: {}", e);
+                        eprintln!("Failed to serialize response: {e}");
                         std::process::exit(2);
                     }
                 }
@@ -200,7 +202,7 @@ impl<H: Hook> HookRunner<H> {
             ExitCode::ERROR => {
                 // Debug error - show to user only via stderr, exit 1
                 if let Some(msg) = &response.user_message {
-                    eprintln!("{}", msg);
+                    eprintln!("{msg}");
                 }
                 std::process::exit(1);
             }
@@ -214,7 +216,7 @@ impl<H: Hook> HookRunner<H> {
 
     /// Exit with an error message
     fn exit_with_error(&self, message: String) -> ! {
-        eprintln!("cchook error: {}", message);
+        eprintln!("cchook error: {message}");
         std::process::exit(1);
     }
 }

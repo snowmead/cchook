@@ -3,9 +3,9 @@
 //! This module provides simplified event structures that make it easier
 //! to work with different hook event types.
 
+use crate::error::Error;
 use crate::models::{HookInput, ToolName};
 use crate::params::ExtractParams;
-use crate::error::Error;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -80,6 +80,13 @@ pub enum EventKind {
         prompt: String,
         /// Current working directory
         cwd: String,
+        /// Additional context provided with the prompt
+        additional_context: Option<HashMap<String, Value>>,
+    },
+    /// Session start event
+    SessionStart {
+        /// Source of the session start
+        source: String,
     },
 }
 
@@ -100,7 +107,11 @@ impl Event {
     /// Create from raw hook input
     pub fn from_hook_input(input: HookInput) -> Self {
         match input {
-            HookInput::PreToolUse { common, tool_name, tool_input } => Self {
+            HookInput::PreToolUse {
+                common,
+                tool_name,
+                tool_input,
+            } => Self {
                 kind: EventKind::PreTool {
                     params: tool_input.clone(),
                 },
@@ -114,7 +125,12 @@ impl Event {
                 },
                 context: Context::default(),
             },
-            HookInput::PostToolUse { common, tool_name, tool_input, extra } => {
+            HookInput::PostToolUse {
+                common,
+                tool_name,
+                tool_input,
+                extra,
+            } => {
                 let result = extra.get("tool_response").cloned().unwrap_or(Value::Null);
                 Self {
                     kind: EventKind::PostTool { result },
@@ -128,7 +144,7 @@ impl Event {
                     },
                     context: Context { extra },
                 }
-            },
+            }
             HookInput::Notification { common, extra } => {
                 let message = extra
                     .get("message")
@@ -144,11 +160,17 @@ impl Event {
                     },
                     context: Context { extra },
                 }
-            },
-            HookInput::UserPromptSubmit { common, prompt, cwd } => Self {
-                kind: EventKind::UserPromptSubmit { 
-                    prompt: prompt.clone(), 
-                    cwd: cwd.clone() 
+            }
+            HookInput::UserPromptSubmit {
+                common,
+                prompt,
+                cwd,
+                additional_context,
+            } => Self {
+                kind: EventKind::UserPromptSubmit {
+                    prompt: prompt.clone(),
+                    cwd: cwd.clone(),
+                    additional_context: additional_context.clone(),
                 },
                 tool: None,
                 session: SessionInfo {
@@ -172,7 +194,7 @@ impl Event {
                     },
                     context: Context { extra },
                 }
-            },
+            }
             HookInput::SubagentStop { common, extra } => {
                 let agent_id = extra
                     .get("agent_id")
@@ -193,8 +215,12 @@ impl Event {
                     },
                     context: Context { extra },
                 }
-            },
-            HookInput::PreCompact { common, trigger: _, extra } => {
+            }
+            HookInput::PreCompact {
+                common,
+                trigger: _,
+                extra,
+            } => {
                 let context_size = extra
                     .get("context_size")
                     .and_then(|v| v.as_u64())
@@ -215,6 +241,17 @@ impl Event {
                     },
                     context: Context { extra },
                 }
+            }
+            HookInput::SessionStart { common, source } => Self {
+                kind: EventKind::SessionStart {
+                    source: source.to_string(),
+                },
+                tool: None,
+                session: SessionInfo {
+                    id: common.session_id,
+                    transcript_path: common.transcript_path,
+                },
+                context: Context::default(),
             },
         }
     }
@@ -244,10 +281,15 @@ impl Event {
             _ => None,
         }
     }
-    
+
     /// Check if this is a UserPromptSubmit event
     pub fn is_user_prompt_submit(&self) -> bool {
         matches!(self.kind, EventKind::UserPromptSubmit { .. })
+    }
+
+    /// Check if this is a SessionStart event
+    pub fn is_session_start(&self) -> bool {
+        matches!(self.kind, EventKind::SessionStart { .. })
     }
 
     /// Get prompt text if this is a UserPromptSubmit event
@@ -257,31 +299,52 @@ impl Event {
             _ => None,
         }
     }
-    
+
+    /// Get additional context if this is a UserPromptSubmit event
+    pub fn additional_context(&self) -> Option<&HashMap<String, Value>> {
+        match &self.kind {
+            EventKind::UserPromptSubmit {
+                additional_context, ..
+            } => additional_context.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Get session start source if this is a SessionStart event
+    pub fn session_start_source(&self) -> Option<&str> {
+        match &self.kind {
+            EventKind::SessionStart { source } => Some(source),
+            _ => None,
+        }
+    }
+
     /// Check if this event is for a specific tool
     pub fn is_tool(&self, tool_name: ToolName) -> bool {
-        self.tool.as_ref().map_or(false, |t| t.name == tool_name)
+        self.tool.as_ref().is_some_and(|t| t.name == tool_name)
     }
-    
+
     /// Get the tool name if this is a tool event
     pub fn tool_name(&self) -> Option<&ToolName> {
         self.tool.as_ref().map(|t| &t.name)
     }
-    
+
     /// Check if this is any tool event
     pub fn is_tool_event(&self) -> bool {
-        matches!(self.kind, EventKind::PreTool { .. } | EventKind::PostTool { .. })
+        matches!(
+            self.kind,
+            EventKind::PreTool { .. } | EventKind::PostTool { .. }
+        )
     }
-    
+
     /// Extract typed parameters from the event
-    /// 
+    ///
     /// This method works for PreTool events and extracts the tool parameters
     /// into a strongly typed struct.
-    /// 
+    ///
     /// # Example
     /// ```ignore
     /// use cchook::{Event, params::BashParams};
-    /// 
+    ///
     /// // In your hook implementation
     /// if event.is_pre_tool() {
     ///     if let Ok(params) = event.extract_params::<BashParams>() {
@@ -370,12 +433,57 @@ mod tests {
             },
             prompt: "Hello world".to_string(),
             cwd: "/home/user".to_string(),
+            additional_context: None,
         };
 
         let event = Event::from_hook_input(input);
         assert!(event.is_user_prompt_submit());
         assert_eq!(event.prompt_text(), Some("Hello world"));
         assert!(event.tool.is_none());
+        assert!(event.additional_context().is_none());
+    }
+
+    #[test]
+    fn test_user_prompt_submit_with_additional_context() {
+        let mut context = HashMap::new();
+        context.insert("key1".to_string(), serde_json::json!("value1"));
+        context.insert("key2".to_string(), serde_json::json!(42));
+
+        let input = HookInput::UserPromptSubmit {
+            common: CommonHookData {
+                session_id: "test-session".to_string(),
+                transcript_path: "/tmp/transcript.txt".to_string(),
+            },
+            prompt: "Hello world".to_string(),
+            cwd: "/home/user".to_string(),
+            additional_context: Some(context.clone()),
+        };
+
+        let event = Event::from_hook_input(input);
+        assert!(event.is_user_prompt_submit());
+        assert_eq!(event.prompt_text(), Some("Hello world"));
+        let event_context = event
+            .additional_context()
+            .expect("Expected additional context");
+        assert_eq!(event_context["key1"], serde_json::json!("value1"));
+        assert_eq!(event_context["key2"], serde_json::json!(42));
+    }
+
+    #[test]
+    fn test_session_start_event() {
+        let input = HookInput::SessionStart {
+            common: CommonHookData {
+                session_id: "test-session".to_string(),
+                transcript_path: "/tmp/transcript.txt".to_string(),
+            },
+            source: crate::models::SessionStartSource::Startup,
+        };
+
+        let event = Event::from_hook_input(input);
+        assert!(event.is_session_start());
+        assert_eq!(event.session_start_source(), Some("startup"));
+        assert!(event.tool.is_none());
+        assert_eq!(event.session.id, "test-session");
     }
 
     #[test]

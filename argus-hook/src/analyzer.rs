@@ -43,20 +43,23 @@ impl ExtractorProvider for anthropic::Client {
         &self,
         prompt: &str,
     ) -> std::result::Result<TaskAnalysis, Self::Error> {
+        // TODO: Make model configurable via environment variable or config
         debug!("Building Anthropic extractor for model: claude-sonnet-4-20250514");
         debug!("Prompt length: {} chars", prompt.len());
-        debug!("First 500 chars of prompt: {}", &prompt.chars().take(500).collect::<String>());
-        
-        let extractor = self.extractor::<TaskAnalysis>("claude-sonnet-4-20250514")
+        // Note: Prompt content logging removed to prevent sensitive data exposure
+
+        // TODO: Make model name configurable
+        let extractor = self
+            .extractor::<TaskAnalysis>("claude-sonnet-4-20250514")
             .max_tokens(2000);
         debug!("Extractor created successfully with max_tokens: 2000");
-        
+
         let built_extractor = extractor.build();
         debug!("Extractor built successfully");
-        
+
         debug!("Starting extraction...");
         let result = built_extractor.extract(prompt).await;
-        
+
         match &result {
             Ok(analysis) => {
                 debug!("Extraction succeeded!");
@@ -74,7 +77,7 @@ impl ExtractorProvider for anthropic::Client {
                 }
             }
         }
-        
+
         result
     }
 }
@@ -194,12 +197,12 @@ Conversation:
     // Use the trait method to extract analysis
     debug!("Calling extract_analysis method");
     debug!("Using provider type: {}", std::any::type_name::<T>());
-    
+
     let start_time = std::time::Instant::now();
     let result = client.extract_analysis(&analysis_prompt).await;
     let elapsed = start_time.elapsed();
     debug!("Extraction took: {:?}", elapsed);
-    
+
     match result {
         Ok(result) => {
             info!("Extraction successful");
@@ -212,14 +215,17 @@ Conversation:
                 debug!("Concern {}: {}", i + 1, concern);
             }
             debug!("Recommendation: {}", result.recommendation);
-            debug!("Latest action assessment: {}", result.latest_action_assessment);
+            debug!(
+                "Latest action assessment: {}",
+                result.latest_action_assessment
+            );
             Ok(result)
         }
         Err(e) => {
             error!("Extraction failed: {:?}", e);
             error!("Error type: {}", std::any::type_name_of_val(&e));
             error!("Error display format: {}", e);
-            
+
             if let Some(source) = e.source() {
                 error!("Error source: {:?}", source);
                 let mut error_chain = source.source();
@@ -230,7 +236,7 @@ Conversation:
                     depth += 1;
                 }
             }
-            
+
             Err(ArgusError::Analysis(AnalysisError::Extraction(Box::new(e))))
         }
     }

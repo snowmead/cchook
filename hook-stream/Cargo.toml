@@ -1,0 +1,24 @@
+[package]
+name = "hook-stream"
+version = "0.1.0"
+edition = "2021"
+authors = ["Claude Code"]
+description = "A Claude Code hook that logs all events to JSONL format"
+license = "MIT"
+
+[dependencies]
+cchook = { path = "../cchook" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+async-trait = "0.1"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4.0", features = ["derive", "env"] }
+
+[[bin]]
+name = "hook-stream"
+path = "src/main.rs"
+
+[dev-dependencies]
+tempfile = "3.0"

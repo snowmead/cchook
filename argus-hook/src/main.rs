@@ -19,9 +19,15 @@ async fn main() {
     let args = cli::Args::parse();
 
     // Create the Argus hook
-    let hook = hook::ArgusHook::new(args.clone());
+    let hook = match hook::ArgusHook::new(args.clone()) {
+        Ok(h) => h,
+        Err(e) => {
+            eprintln!("Error creating Argus hook: {:#}", e);
+            std::process::exit(1);
+        }
+    };
 
-    // Build and run the hook
+    // Build and run the hook (this never returns)
     HookRunnerBuilder::new(hook)
         .with_debug(args.debug)
         .build()

@@ -109,7 +109,11 @@ impl Hook for RateLimitHook {
 
         // Log the check
         if let Some(log) = logger {
-            let tool_name = event.tool.as_ref().map(|t| format!("{:?}", t.name)).unwrap_or_else(|| "none".to_string());
+            let tool_name = event
+                .tool
+                .as_ref()
+                .map(|t| format!("{:?}", t.name))
+                .unwrap_or_else(|| "none".to_string());
             log.debug(format!("Checking rate limit for tool: {}", tool_name))
                 .await
                 .ok();
@@ -133,7 +137,11 @@ impl Hook for RateLimitHook {
                     block_policy!("{}", reason)
                 } else {
                     // Log current usage
-                    let tool_name = event.tool.as_ref().map(|t| format!("{:?}", t.name)).unwrap_or_else(|| "none".to_string());
+                    let tool_name = event
+                        .tool
+                        .as_ref()
+                        .map(|t| format!("{:?}", t.name))
+                        .unwrap_or_else(|| "none".to_string());
                     let msg = format!(
                         "Tool {} allowed. Usage: {}/{} (resets in {} minutes)",
                         tool_name,

@@ -1,0 +1,27 @@
+[package]
+name = "prompt-optimizer-hook"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "prompt_optimizer_hook"
+path = "src/lib.rs"
+
+[[bin]]
+name = "prompt-optimizer-hook"
+path = "src/main.rs"
+
+[dependencies]
+cchook = { path = "../cchook" }
+rig-core = { version = "0.15.1" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+clap = { version = "4.5.41", features = ["derive", "env"] }
+anyhow = { workspace = true }
+thiserror = "2.0"
+async-trait = "0.1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+schemars = "0.8"
+dotenv = "0.15"

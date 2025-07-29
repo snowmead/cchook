@@ -6,7 +6,10 @@ use crate::error::{ConfigError, Result};
 use crate::{analyzer, cli, logger, models};
 use anyhow::Context;
 use async_trait::async_trait;
-use cchook::{approve, block_policy, DebugLogger, Event, Hook, Metadata, Response, DynamicStore, StateStore, StateStoreBuilder};
+use cchook::{
+    approve, block_policy, DebugLogger, DynamicStore, Event, Hook, Metadata, Response, StateStore,
+    StateStoreBuilder,
+};
 use std::sync::Arc;
 
 /// The Argus task monitoring hook
@@ -17,17 +20,17 @@ pub struct ArgusHook {
 
 impl ArgusHook {
     /// Create a new Argus hook with the given configuration
-    pub fn new(args: cli::Args) -> Self {
+    pub fn new(args: cli::Args) -> Result<Self> {
         let state_dir = std::env::temp_dir().join("argus_task_monitor");
         let state_store = StateStoreBuilder::file(state_dir)
             .with_ttl(std::time::Duration::from_secs(86400)) // 24h TTL
             .build()
-            .expect("Failed to create state store");
-        
-        Self { 
+            .context("Failed to create state store")?;
+
+        Ok(Self {
             args,
             state_store: Arc::new(state_store),
-        }
+        })
     }
 
     /// Check if monitoring is enabled
@@ -49,16 +52,17 @@ impl ArgusHook {
         // Update tool count for this session
         let session_id = &event.session.id;
         let session_key = format!("tool_count:{}", session_id);
-        
+
         // Load tool count (default to 0 if not exists)
-        let mut tool_count: u32 = self.state_store
+        let mut tool_count: u32 = self
+            .state_store
             .get(&session_key)
             .await
             .context("Failed to load tool count")?
             .unwrap_or(0);
-        
+
         tool_count += 1;
-        
+
         // Save updated count
         self.state_store
             .set(&session_key, &tool_count)
@@ -90,7 +94,7 @@ impl ArgusHook {
         }
 
         // Read transcript
-        let transcript = match std::fs::read_to_string(&event.session.transcript_path) {
+        let transcript = match tokio::fs::read_to_string(&event.session.transcript_path).await {
             Ok(content) => content,
             Err(e) => {
                 logger::log_exit(
@@ -118,8 +122,14 @@ impl ArgusHook {
             models::TaskAnalysis {
                 main_task: "Test mode - mock task analysis".to_string(),
                 recommendation: "Test mode - no real analysis performed".to_string(),
-                latest_action_assessment: format!("Test mode - tool {} invoked", 
-                    event.tool.as_ref().map(|t| &t.name).unwrap_or(&cchook::ToolName::Other("unknown".to_string()))),
+                latest_action_assessment: format!(
+                    "Test mode - tool {} invoked",
+                    event
+                        .tool
+                        .as_ref()
+                        .map(|t| &t.name)
+                        .unwrap_or(&cchook::ToolName::Other("unknown".to_string()))
+                ),
                 ..Default::default()
             }
         } else {
@@ -183,7 +193,9 @@ impl ArgusHook {
 
         // Check if we should block
         if analysis.adherence_score < self.args.pre_tool_threshold {
-            let tool_name = event.tool.as_ref()
+            let tool_name = event
+                .tool
+                .as_ref()
                 .map(|t| t.name.to_string())
                 .unwrap_or_else(|| "unknown".to_string());
             logger::log_blocking_message(&analysis, &self.args, &tool_name);
@@ -246,10 +258,12 @@ impl Hook for ArgusHook {
         }
 
         logger::log_hook_input(
-            &event.tool.as_ref()
+            &event
+                .tool
+                .as_ref()
                 .map(|t| t.name.to_string())
-                .unwrap_or_else(|| "unknown".to_string()), 
-            self.args.debug
+                .unwrap_or_else(|| "unknown".to_string()),
+            self.args.debug,
         );
 
         if let Some(log) = logger {
@@ -259,7 +273,9 @@ impl Hook for ArgusHook {
                     true => "PreTool",
                     false => "Other",
                 },
-                event.tool.as_ref()
+                event
+                    .tool
+                    .as_ref()
                     .map(|t| t.name.to_string())
                     .unwrap_or_else(|| "unknown".to_string())
             ))

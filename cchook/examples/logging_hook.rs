@@ -29,7 +29,11 @@ impl LoggingHook {
             .open(&self.log_file)?;
 
         let timestamp = chrono::Utc::now().to_rfc3339();
-        let tool_name = event.tool.as_ref().map(|t| format!("{:?}", t.name)).unwrap_or_else(|| "none".to_string());
+        let tool_name = event
+            .tool
+            .as_ref()
+            .map(|t| format!("{:?}", t.name))
+            .unwrap_or_else(|| "none".to_string());
         let log_entry = format!(
             "[{}] Session: {}, Tool: {}, Event: {:?}\n",
             timestamp, event.session.id, tool_name, event.kind
@@ -50,7 +54,11 @@ impl Hook for LoggingHook {
     async fn process(&self, event: Event, logger: Option<&DebugLogger>) -> Response {
         // Use the debug logger if available
         if let Some(log) = logger {
-            let tool_name = event.tool.as_ref().map(|t| format!("{:?}", t.name)).unwrap_or_else(|| "none".to_string());
+            let tool_name = event
+                .tool
+                .as_ref()
+                .map(|t| format!("{:?}", t.name))
+                .unwrap_or_else(|| "none".to_string());
             log.info(format!(
                 "Processing {} event for tool: {}",
                 match &event.kind {

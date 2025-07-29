@@ -50,10 +50,6 @@ pub struct Args {
     #[arg(long, default_value = "false", value_parser = parse_bool)]
     pub test: bool,
 
-    /// Fallback mode - use fallback analysis when API fails
-    #[arg(long, env = "ARGUS_FALLBACK_MODE", default_value = "false", value_parser = parse_bool)]
-    pub fallback_mode: bool,
-
     /// Debug mode - enable verbose logging
     #[arg(long, env = "ARGUS_DEBUG", default_value = "false", value_parser = parse_bool)]
     pub debug: bool,
@@ -62,7 +58,7 @@ pub struct Args {
     #[arg(
         long,
         env = "ARGUS_ANALYSIS_MODEL",
-        default_value = "openai",
+        default_value = "anthropic",
         value_enum
     )]
     pub model: AnalysisModel,

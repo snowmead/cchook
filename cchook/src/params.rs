@@ -17,7 +17,7 @@ pub trait ExtractParams: Sized {
 impl<T: DeserializeOwned> ExtractParams for T {
     fn extract_from(params: &serde_json::Value) -> Result<Self, Error> {
         serde_json::from_value(params.clone())
-            .map_err(|e| Error::InvalidParameters(format!("Failed to parse parameters: {}", e)))
+            .map_err(|e| Error::InvalidParameters(format!("Failed to parse parameters: {e}")))
     }
 }
 

@@ -46,7 +46,7 @@ impl Hook for BashValidatorHook {
                 return approve!();
             }
         };
-        
+
         if !event.is_pre_tool() || tool.name != cchook::ToolName::Bash {
             debug!(
                 "Tool is not Bash ({:?}) or not PreTool event, continuing",

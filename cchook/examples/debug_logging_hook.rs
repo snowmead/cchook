@@ -67,10 +67,7 @@ impl Hook for DebugDemoHook {
                     });
                 }
 
-                block_policy!(
-                    "Tool '{}' is not allowed by security policy",
-                    name
-                )
+                block_policy!("Tool '{}' is not allowed by security policy", name)
             }
 
             Some(cchook::ToolName::Other(name)) if name == "debug_test" => {

@@ -27,6 +27,8 @@ pub enum HookEvent {
     PreCompact,
     /// Triggered when user submits a prompt
     UserPromptSubmit,
+    /// Triggered when a session starts or resumes
+    SessionStart,
 }
 
 /// Available tool names in Claude Code
@@ -79,7 +81,7 @@ pub struct CommonHookData {
 }
 
 /// Hook input variants for different event types
-/// 
+///
 /// Each variant contains only the fields relevant to that specific event type,
 /// providing type safety and clarity about what data is available for each hook.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -122,6 +124,9 @@ pub enum HookInput {
         prompt: String,
         /// Current working directory
         cwd: String,
+        /// Additional context provided with the prompt
+        #[serde(skip_serializing_if = "Option::is_none")]
+        additional_context: Option<HashMap<String, serde_json::Value>>,
     },
     /// Triggered when the main agent is stopping
     Stop {
@@ -149,6 +154,13 @@ pub enum HookInput {
         #[serde(flatten)]
         extra: HashMap<String, serde_json::Value>,
     },
+    /// Triggered when a session starts or resumes
+    SessionStart {
+        #[serde(flatten)]
+        common: CommonHookData,
+        /// Source of the session start event
+        source: SessionStartSource,
+    },
 }
 
 impl HookInput {
@@ -162,6 +174,7 @@ impl HookInput {
             HookInput::Stop { common, .. } => common,
             HookInput::SubagentStop { common, .. } => common,
             HookInput::PreCompact { common, .. } => common,
+            HookInput::SessionStart { common, .. } => common,
         }
     }
 
@@ -185,6 +198,7 @@ impl HookInput {
             HookInput::Stop { .. } => HookEvent::Stop,
             HookInput::SubagentStop { .. } => HookEvent::SubagentStop,
             HookInput::PreCompact { .. } => HookEvent::PreCompact,
+            HookInput::SessionStart { .. } => HookEvent::SessionStart,
         }
     }
 }
@@ -197,6 +211,8 @@ pub enum Decision {
     Approve,
     /// Block the tool execution
     Block,
+    /// Ask the user for permission
+    Ask,
 }
 
 /// Hook response structure sent back to Claude Code
@@ -228,6 +244,18 @@ pub enum PreCompactTrigger {
     Auto,
 }
 
+/// Source of session start event
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SessionStartSource {
+    /// Initial startup of Claude Code
+    Startup,
+    /// Resuming an existing session
+    Resume,
+    /// Clearing a session
+    Clear,
+}
+
 impl FromStr for HookEvent {
     type Err = ();
 
@@ -240,6 +268,7 @@ impl FromStr for HookEvent {
             "SubagentStop" => Ok(Self::SubagentStop),
             "PreCompact" => Ok(Self::PreCompact),
             "UserPromptSubmit" => Ok(Self::UserPromptSubmit),
+            "SessionStart" => Ok(Self::SessionStart),
             _ => Err(()),
         }
     }
@@ -255,6 +284,7 @@ impl fmt::Display for HookEvent {
             Self::SubagentStop => write!(f, "SubagentStop"),
             Self::PreCompact => write!(f, "PreCompact"),
             Self::UserPromptSubmit => write!(f, "UserPromptSubmit"),
+            Self::SessionStart => write!(f, "SessionStart"),
         }
     }
 }
@@ -277,7 +307,17 @@ impl fmt::Display for ToolName {
             ToolName::NotebookEdit => write!(f, "NotebookEdit"),
             ToolName::ExitPlanMode => write!(f, "exit_plan_mode"),
             ToolName::LS => write!(f, "LS"),
-            ToolName::Other(name) => write!(f, "{}", name),
+            ToolName::Other(name) => write!(f, "{name}"),
+        }
+    }
+}
+
+impl fmt::Display for SessionStartSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SessionStartSource::Startup => write!(f, "startup"),
+            SessionStartSource::Resume => write!(f, "resume"),
+            SessionStartSource::Clear => write!(f, "clear"),
         }
     }
 }
@@ -330,6 +370,34 @@ mod tests {
     }
 
     #[test]
+    fn test_decision_serialization() {
+        // Test that Decision enum serializes correctly
+        assert_eq!(
+            serde_json::to_string(&Decision::Approve).unwrap(),
+            "\"approve\""
+        );
+        assert_eq!(
+            serde_json::to_string(&Decision::Block).unwrap(),
+            "\"block\""
+        );
+        assert_eq!(serde_json::to_string(&Decision::Ask).unwrap(), "\"ask\"");
+
+        // Test deserialization
+        assert_eq!(
+            serde_json::from_str::<Decision>("\"approve\"").unwrap(),
+            Decision::Approve
+        );
+        assert_eq!(
+            serde_json::from_str::<Decision>("\"block\"").unwrap(),
+            Decision::Block
+        );
+        assert_eq!(
+            serde_json::from_str::<Decision>("\"ask\"").unwrap(),
+            Decision::Ask
+        );
+    }
+
+    #[test]
     fn test_minimal_response() {
         let response = HookResponse::approve();
         let json = serde_json::to_string(&response).unwrap();
@@ -349,7 +417,11 @@ mod tests {
         }"#;
         let input: HookInput = serde_json::from_str(json).unwrap();
         match input {
-            HookInput::PreToolUse { common, tool_name, tool_input } => {
+            HookInput::PreToolUse {
+                common,
+                tool_name,
+                tool_input,
+            } => {
                 assert_eq!(common.session_id, "test-123");
                 assert_eq!(tool_name, ToolName::Bash);
                 assert_eq!(tool_input["command"], "ls");
@@ -367,10 +439,48 @@ mod tests {
         }"#;
         let input: HookInput = serde_json::from_str(json).unwrap();
         match input {
-            HookInput::UserPromptSubmit { common, prompt, cwd } => {
+            HookInput::UserPromptSubmit {
+                common,
+                prompt,
+                cwd,
+                additional_context,
+            } => {
                 assert_eq!(common.session_id, "test-456");
                 assert_eq!(prompt, "Hello world");
                 assert_eq!(cwd, "/home/user");
+                assert!(additional_context.is_none());
+            }
+            _ => panic!("Wrong variant"),
+        }
+
+        // Test UserPromptSubmit with additionalContext
+        let json_with_context = r#"{
+            "hook_event_name": "UserPromptSubmit",
+            "session_id": "test-789",
+            "transcript_path": "/tmp/test3.txt",
+            "prompt": "Hello world",
+            "cwd": "/home/user",
+            "additional_context": {
+                "key1": "value1",
+                "key2": 42,
+                "key3": {"nested": "object"}
+            }
+        }"#;
+        let input: HookInput = serde_json::from_str(json_with_context).unwrap();
+        match input {
+            HookInput::UserPromptSubmit {
+                common,
+                prompt,
+                cwd,
+                additional_context,
+            } => {
+                assert_eq!(common.session_id, "test-789");
+                assert_eq!(prompt, "Hello world");
+                assert_eq!(cwd, "/home/user");
+                let context = additional_context.expect("Expected additionalContext");
+                assert_eq!(context["key1"], serde_json::json!("value1"));
+                assert_eq!(context["key2"], serde_json::json!(42));
+                assert_eq!(context["key3"]["nested"], serde_json::json!("object"));
             }
             _ => panic!("Wrong variant"),
         }
@@ -385,10 +495,62 @@ mod tests {
             },
             prompt: "Test prompt".to_string(),
             cwd: "/tmp".to_string(),
+            additional_context: None,
         };
 
         assert_eq!(input.session_id(), "test-789");
         assert_eq!(input.transcript_path(), "/tmp/test3.txt");
         assert_eq!(input.event_type(), HookEvent::UserPromptSubmit);
+    }
+
+    #[test]
+    fn test_session_start_serialization() {
+        let json = r#"{
+            "hook_event_name": "SessionStart",
+            "session_id": "test-session",
+            "transcript_path": "/tmp/transcript.txt",
+            "source": "startup"
+        }"#;
+        let input: HookInput = serde_json::from_str(json).unwrap();
+        match &input {
+            HookInput::SessionStart { common, source } => {
+                assert_eq!(common.session_id, "test-session");
+                assert_eq!(common.transcript_path, "/tmp/transcript.txt");
+                assert_eq!(*source, SessionStartSource::Startup);
+            }
+            _ => panic!("Wrong variant"),
+        }
+
+        assert_eq!(input.event_type(), HookEvent::SessionStart);
+    }
+
+    #[test]
+    fn test_session_start_source_serialization() {
+        assert_eq!(
+            serde_json::to_string(&SessionStartSource::Startup).unwrap(),
+            "\"startup\""
+        );
+        assert_eq!(
+            serde_json::to_string(&SessionStartSource::Resume).unwrap(),
+            "\"resume\""
+        );
+        assert_eq!(
+            serde_json::to_string(&SessionStartSource::Clear).unwrap(),
+            "\"clear\""
+        );
+
+        // Test deserialization
+        assert_eq!(
+            serde_json::from_str::<SessionStartSource>("\"startup\"").unwrap(),
+            SessionStartSource::Startup
+        );
+        assert_eq!(
+            serde_json::from_str::<SessionStartSource>("\"resume\"").unwrap(),
+            SessionStartSource::Resume
+        );
+        assert_eq!(
+            serde_json::from_str::<SessionStartSource>("\"clear\"").unwrap(),
+            SessionStartSource::Clear
+        );
     }
 }
