@@ -26,6 +26,14 @@ pub enum Error {
     #[error("Transcript file not found: {0}")]
     TranscriptNotFound(PathBuf),
 
+    /// Context file not found or unreadable
+    #[error("Context file not found or unreadable: {path}")]
+    ContextFileError { 
+        path: PathBuf, 
+        #[source] 
+        source: std::io::Error 
+    },
+
     /// I/O error
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),

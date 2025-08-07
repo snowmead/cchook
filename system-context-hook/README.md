@@ -69,6 +69,8 @@ By default, the hook monitors both supported event types (UserPromptSubmit and P
 - `SYSTEM_CONTEXT_FORMAT`: Output format: `progress-bar` or `json` (default: `progress-bar`)
 - `SYSTEM_CONTEXT_CACHE_DURATION`: Cache duration in seconds (default: 60)
 - `SYSTEM_CONTEXT_MONITOR_EVENTS`: Which events to monitor: `all`, `user-prompt`, `pre-tool` (default: `all`)
+- `SYSTEM_CONTEXT_USER_PROMPT_FILE`: Path to file containing context text for UserPromptSubmit events
+- `SYSTEM_CONTEXT_PRE_TOOL_FILE`: Path to file containing context text for PreToolUse events
 - `SYSTEM_CONTEXT_DISABLED`: Set to `true` to disable the hook
 - `SYSTEM_CONTEXT_DEBUG`: Enable debug logging
 
@@ -103,6 +105,67 @@ system-context-hook --disabled
 
 # Enable debug output
 system-context-hook --debug
+
+# Use custom context files
+system-context-hook --user-prompt-context-file /path/to/user-context.txt
+system-context-hook --pre-tool-context-file /path/to/pre-tool-context.txt
+system-context-hook --user-prompt-context-file ~/claude-guidance/user.txt --pre-tool-context-file ~/claude-guidance/pretool.txt
+```
+
+### Custom Context Files
+
+You can customize the guidance text that Claude receives by creating context files:
+
+#### User Prompt Context File
+Create a file containing custom guidance for UserPromptSubmit events:
+
+```text
+# ~/claude-guidance/user-context.txt
+Before starting any task, please:
+
+1. Ask clarifying questions to understand requirements fully
+2. Break down complex tasks into smaller steps  
+3. Use specialized sub-agents when appropriate:
+   - project-information-agent: For codebase analysis
+   - web-research-agent: For external information
+   - implementation-agent: For writing code
+   - review-agent: For code review
+   - executor-agent: For running tests and builds
+
+Always plan your approach before implementation.
+```
+
+#### Pre-Tool Context File
+Create a file containing guidance for PreToolUse events:
+
+```text
+# ~/claude-guidance/pre-tool-context.txt
+Before using any tool:
+- Double-check parameters for accuracy
+- Consider if there's a more appropriate tool
+- Think about potential side effects
+```
+
+#### Usage Examples
+
+```bash
+# Via environment variables
+export SYSTEM_CONTEXT_USER_PROMPT_FILE=~/claude-guidance/user-context.txt
+export SYSTEM_CONTEXT_PRE_TOOL_FILE=~/claude-guidance/pre-tool-context.txt
+system-context-hook
+
+# Via command line
+system-context-hook \
+  --user-prompt-context-file ~/claude-guidance/user-context.txt \
+  --pre-tool-context-file ~/claude-guidance/pre-tool-context.txt
+```
+
+#### Fallback Behavior
+
+- If context files are specified but cannot be read, the hook falls back to default context text
+- If no context files are specified, default context text is used
+- Empty files result in no additional context beyond the progress bar
+- File reading errors are logged when `--debug` is enabled
 ```
 
 ## Output Examples
@@ -112,9 +175,7 @@ system-context-hook --debug
 ```text
 • Context Window Usage [█████████░░░░░░░░░░░░░░░░░░░░] 45% (90,000/200,000)
 
-Ask me any clarifying questions first before proceeding.
-Reminder: Use your sub-agents and plan accordingly. For example, a list of TODOs could be: 
- 1. Research [user topic] using web-research-agent and find relevant project files using project-information-agent in parallel. 2. Implement the feature using implementation-agent. 3. Review the implementation using the review-agent. 4. Test the feature using executor-agent.
+[Custom context text from your context file, or default guidance if no file is specified]
 ```
 
 ### Warning State
@@ -123,9 +184,7 @@ Reminder: Use your sub-agents and plan accordingly. For example, a list of TODOs
 ! Context Window Usage [████████████████████████░░░░░░] 85% (170,000/200,000)
 → Context usage is approaching limits
 
-Ask me any clarifying questions first before proceeding.
-Reminder: Use your sub-agents and plan accordingly. For example, a list of TODOs could be: 
- 1. Research [user topic] using web-research-agent and find relevant project files using project-information-agent in parallel. 2. Implement the feature using implementation-agent. 3. Review the implementation using the review-agent. 4. Test the feature using executor-agent.
+[Custom context text from your context file, or default guidance if no file is specified]
 ```
 
 ### Critical State
@@ -134,9 +193,21 @@ Reminder: Use your sub-agents and plan accordingly. For example, a list of TODOs
 ▲ Context Window Usage [██████████████████████████████] 95% (190,000/200,000)
 → Ask me if we should mark anything down in an md file to remember anything important as we are reaching critical context window thresholds.
 
-Ask me any clarifying questions first before proceeding.
-Reminder: Use your sub-agents and plan accordingly. For example, a list of TODOs could be: 
- 1. Research [user topic] using web-research-agent and find relevant project files using project-information-agent in parallel. 2. Implement the feature using implementation-agent. 3. Review the implementation using the review-agent. 4. Test the feature using executor-agent.
+[Custom context text from your context file, or default guidance if no file is specified]
+```
+
+### With Custom Context File
+
+Using a custom user context file:
+
+```text
+• Context Window Usage [█████████░░░░░░░░░░░░░░░░░░░░] 45% (90,000/200,000)
+
+Before starting any task, please:
+1. Ask clarifying questions to understand requirements fully
+2. Break down complex tasks into smaller steps
+3. Use specialized sub-agents when appropriate
+Always plan your approach before implementation.
 ```
 
 ### JSON Format
@@ -164,11 +235,19 @@ Reminder: Use your sub-agents and plan accordingly. For example, a list of TODOs
 
 ### Additional Context Provided to Claude
 
-When processing UserPromptSubmit events, the hook provides additional guidance text to Claude Code:
+The hook provides guidance text to Claude Code based on the event type:
 
-- Reminds Claude to ask clarifying questions before proceeding
-- Suggests using specialized sub-agents for complex tasks
-- Provides workflow examples for common development patterns
+#### UserPromptSubmit Events
+
+- **Default**: Reminds Claude to ask clarifying questions, use sub-agents, and provides workflow examples
+- **Custom**: Content from your `--user-prompt-context-file` or `SYSTEM_CONTEXT_USER_PROMPT_FILE`
+
+#### PreToolUse Events
+
+- **Default**: Brief reminder about using sub-agents
+- **Custom**: Content from your `--pre-tool-context-file` or `SYSTEM_CONTEXT_PRE_TOOL_FILE`
+
+This allows you to customize the guidance Claude receives to match your specific workflows, coding standards, or project requirements.
 
 ## Performance
 

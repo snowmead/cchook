@@ -302,3 +302,253 @@ fn test_post_tool_event_not_monitored() {
     assert!(!stdout.contains("[Context:"));
     assert!(!stdout.contains("% used"));
 }
+
+#[test]
+fn test_custom_user_prompt_context_file() {
+    let transcript = create_mock_transcript();
+    
+    // Create a custom context file
+    let mut context_file = NamedTempFile::new().unwrap();
+    writeln!(context_file, "Custom guidance for user prompts.\nPlease follow these steps:\n1. Analyze the request\n2. Plan your approach\n3. Execute carefully").unwrap();
+    context_file.flush().unwrap();
+
+    eprintln!("DEBUG: Context file path: {}", context_file.path().display());
+
+    let event = create_user_prompt_event(
+        "test-session",
+        transcript.path().to_str().unwrap(),
+        "Help me with a task",
+    );
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_system-context-hook"))
+        .arg("--user-prompt-context-file")
+        .arg(context_file.path())
+        .arg("--debug") // Enable debug output
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("Failed to spawn hook");
+
+    let stdin = child.stdin.as_mut().expect("Failed to open stdin");
+    stdin.write_all(event.to_string().as_bytes()).unwrap();
+    stdin.flush().unwrap();
+
+    let output = child.wait_with_output().expect("Failed to read output");
+
+    // Should approve
+    assert_eq!(output.status.code(), Some(0));
+
+    // Debug: print actual output to diagnose issue
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    eprintln!("=== STDOUT ===");
+    eprintln!("{}", stdout);
+    eprintln!("=== STDERR ===");
+    eprintln!("{}", stderr);
+    eprintln!("=== END DEBUG ===");
+
+    // Should contain custom context text instead of default
+    assert!(stdout.contains("Custom guidance for user prompts"));
+    assert!(stdout.contains("Analyze the request"));
+    assert!(!stdout.contains("Use your sub-agents")); // Should not contain default text
+}
+
+#[test]
+fn test_custom_pre_tool_context_file() {
+    let transcript = create_mock_transcript();
+    
+    // Create a custom context file for pre-tool events
+    let mut context_file = NamedTempFile::new().unwrap();
+    writeln!(context_file, "Before using tools:\n- Double-check parameters\n- Consider alternatives").unwrap();
+    context_file.flush().unwrap();
+
+    let pre_tool_event = json!({
+        "hook_event_name": "PreToolUse",
+        "session_id": "test-session",
+        "transcript_path": transcript.path().to_str().unwrap(),
+        "tool_name": "Read",
+        "tool_input": {
+            "file_path": "/some/file.rs"
+        }
+    });
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_system-context-hook"))
+        .arg("--pre-tool-context-file")
+        .arg(context_file.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("Failed to spawn hook");
+
+    let stdin = child.stdin.as_mut().expect("Failed to open stdin");
+    stdin.write_all(pre_tool_event.to_string().as_bytes()).unwrap();
+    stdin.flush().unwrap();
+
+    let output = child.wait_with_output().expect("Failed to read output");
+
+    // Should approve
+    assert_eq!(output.status.code(), Some(0));
+
+    // Should contain custom context text
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("Before using tools"));
+    assert!(stdout.contains("Double-check parameters"));
+}
+
+#[test]
+fn test_missing_context_file_fallback() {
+    let transcript = create_mock_transcript();
+    let event = create_user_prompt_event(
+        "test-session",
+        transcript.path().to_str().unwrap(),
+        "Help me with something",
+    );
+
+    // Use a non-existent file path
+    let mut child = Command::new(env!("CARGO_BIN_EXE_system-context-hook"))
+        .arg("--user-prompt-context-file")
+        .arg("/nonexistent/context/file.txt")
+        .arg("--debug") // Enable debug to see file read errors
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("Failed to spawn hook");
+
+    let stdin = child.stdin.as_mut().expect("Failed to open stdin");
+    stdin.write_all(event.to_string().as_bytes()).unwrap();
+    stdin.flush().unwrap();
+
+    let output = child.wait_with_output().expect("Failed to read output");
+
+    // Should still approve (graceful degradation)
+    assert_eq!(output.status.code(), Some(0));
+
+    // Should fall back to default context text
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("Use your sub-agents")); // Default text should appear
+    
+    // Should log debug message about file read failure
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("Failed to read context file"));
+}
+
+#[test] 
+fn test_both_context_files_together() {
+    let transcript = create_mock_transcript();
+    
+    // Create both context files
+    let mut user_context = NamedTempFile::new().unwrap();
+    writeln!(user_context, "User guidance: Be thorough and careful").unwrap();
+    user_context.flush().unwrap();
+    
+    let mut pre_tool_context = NamedTempFile::new().unwrap();
+    writeln!(pre_tool_context, "Tool guidance: Validate before execution").unwrap();
+    pre_tool_context.flush().unwrap();
+
+    // Test user prompt event
+    let user_event = create_user_prompt_event(
+        "test-session",
+        transcript.path().to_str().unwrap(),
+        "Help me code",
+    );
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_system-context-hook"))
+        .arg("--user-prompt-context-file")
+        .arg(user_context.path())
+        .arg("--pre-tool-context-file")
+        .arg(pre_tool_context.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("Failed to spawn hook");
+
+    let stdin = child.stdin.as_mut().expect("Failed to open stdin");
+    stdin.write_all(user_event.to_string().as_bytes()).unwrap();
+    stdin.flush().unwrap();
+
+    let output = child.wait_with_output().expect("Failed to read output");
+    assert_eq!(output.status.code(), Some(0));
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("User guidance: Be thorough"));
+    assert!(!stdout.contains("Tool guidance")); // Pre-tool context shouldn't appear in user event
+}
+
+#[test]
+fn test_empty_context_file() {
+    let transcript = create_mock_transcript();
+    
+    // Create an empty context file
+    let context_file = NamedTempFile::new().unwrap();
+    // Don't write anything to it
+
+    let event = create_user_prompt_event(
+        "test-session", 
+        transcript.path().to_str().unwrap(),
+        "Test with empty context",
+    );
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_system-context-hook"))
+        .arg("--user-prompt-context-file")
+        .arg(context_file.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("Failed to spawn hook");
+
+    let stdin = child.stdin.as_mut().expect("Failed to open stdin");
+    stdin.write_all(event.to_string().as_bytes()).unwrap();
+    stdin.flush().unwrap();
+
+    let output = child.wait_with_output().expect("Failed to read output");
+
+    // Should approve
+    assert_eq!(output.status.code(), Some(0));
+
+    // Should show context usage but no additional context text
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("Context Window Usage"));
+    // The empty context should result in no additional text beyond the usage bar
+}
+
+#[test]
+fn test_context_file_via_environment_variable() {
+    let transcript = create_mock_transcript();
+    
+    // Create a context file
+    let mut context_file = NamedTempFile::new().unwrap();
+    writeln!(context_file, "Environment-based context loading works!").unwrap();
+    context_file.flush().unwrap();
+
+    let event = create_user_prompt_event(
+        "test-session",
+        transcript.path().to_str().unwrap(),
+        "Test env var context",
+    );
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_system-context-hook"))
+        .env("SYSTEM_CONTEXT_USER_PROMPT_FILE", context_file.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("Failed to spawn hook");
+
+    let stdin = child.stdin.as_mut().expect("Failed to open stdin");
+    stdin.write_all(event.to_string().as_bytes()).unwrap();
+    stdin.flush().unwrap();
+
+    let output = child.wait_with_output().expect("Failed to read output");
+
+    // Should approve
+    assert_eq!(output.status.code(), Some(0));
+
+    // Should contain environment-loaded context
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("Environment-based context loading works"));
+}

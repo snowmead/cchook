@@ -148,6 +148,60 @@ impl SystemContextHook {
         hex::encode(hasher.finalize())
     }
 
+    /// Read context file content
+    fn read_context_file(&self, path: &Path) -> Result<String> {
+        match std::fs::read_to_string(path) {
+            Ok(content) => {
+                let trimmed = content.trim();
+                if self.args.debug {
+                    eprintln!("DEBUG: Read context file: {} ({} chars)", path.display(), trimmed.len());
+                }
+                Ok(trimmed.to_string())
+            }
+            Err(err) => {
+                if self.args.debug {
+                    eprintln!("DEBUG: Failed to read context file {}: {}", path.display(), err);
+                }
+                Err(Error::ContextFileError {
+                    path: path.to_path_buf(),
+                    source: err,
+                })
+            }
+        }
+    }
+
+    /// Get context text for UserPromptSubmit events
+    fn get_user_prompt_context(&self) -> String {
+        if let Some(ref path) = self.args.user_prompt_context_file {
+            match self.read_context_file(path) {
+                Ok(content) => return content,
+                Err(_) => {
+                    // File error - fall through to default behavior
+                    // Error already logged in read_context_file
+                }
+            }
+        }
+        
+        // Default hardcoded context when no file is specified or file read fails
+        "Ask me any clarifying questions first before proceeding.\nReminder: Use your sub-agents and plan accordingly. For example, a list of TODOs could be: \n 1. Research [user topic] using web-research-agent and find relevant project files using project-information-agent in parallel. 2. Implement the feature using implementation-agent. 3. Review the implementation using the review-agent. 4. Test the feature using executor-agent.".to_string()
+    }
+
+    /// Get context text for PreToolUse events  
+    fn get_pre_tool_context(&self) -> String {
+        if let Some(ref path) = self.args.pre_tool_context_file {
+            match self.read_context_file(path) {
+                Ok(content) => return content,
+                Err(_) => {
+                    // File error - fall through to default behavior
+                    // Error already logged in read_context_file
+                }
+            }
+        }
+
+        // Default hardcoded context when no file is specified or file read fails
+        "Reminder: Use your sub-agents".to_string()
+    }
+
     /// Parse transcript file (JSONL format)
     async fn parse_transcript(&self, path: &Path) -> Result<Vec<Message>> {
         let messages = parse_messages(path)
@@ -405,9 +459,11 @@ impl SystemContextHook {
                 };
 
                 let mut output = self.format_output(&usage);
-                // Add reminder text to the end of context
-                output.push_str("\nAsk me any clarifying questions first before proceeding.");
-                output.push_str("\nReminder: Use your sub-agents and plan accordingly. For example, a list of TODOs could be: \n 1. Research [user topic] using web-research-agent and find relevant project files using project-information-agent in parallel. 2. Implement the feature using implementation-agent. 3. Review the implementation using the review-agent. 4. Test the feature using executor-agent.");
+                // Add context text for UserPromptSubmit events
+                let context = self.get_user_prompt_context();
+                if !context.is_empty() {
+                    output.push_str(&format!("\n{}", context));
+                }
 
                 logger::log_sending_output(
                     &format!("{:?}", self.args.format),
@@ -549,8 +605,15 @@ impl SystemContextHook {
             };
 
             let mut output = self.format_output(&usage);
-            // Add reminder text to the end of context
-            output.push_str("\nReminder: Use your sub-agents");
+            // Add context text based on event type
+            let context = match &event.kind {
+                EventKind::UserPromptSubmit { .. } => self.get_user_prompt_context(),
+                EventKind::PreTool { .. } => self.get_pre_tool_context(),
+                _ => String::new(),
+            };
+            if !context.is_empty() {
+                output.push_str(&format!("\n{}", context));
+            }
 
             // Diagnostic mode - show what we're outputting
             if self.args.diagnostic {

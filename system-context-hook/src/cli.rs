@@ -2,6 +2,7 @@
 
 use clap::{Parser, ValueEnum};
 use serde::Deserialize;
+use std::path::PathBuf;
 
 /// Output format for context usage information
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ValueEnum)]
@@ -76,6 +77,14 @@ pub struct Args {
     )]
     pub monitor_events: MonitorEvent,
 
+    /// Path to file containing context text for UserPromptSubmit events
+    #[arg(long, env = "SYSTEM_CONTEXT_USER_PROMPT_FILE")]
+    pub user_prompt_context_file: Option<PathBuf>,
+
+    /// Path to file containing context text for PreToolUse events
+    #[arg(long, env = "SYSTEM_CONTEXT_PRE_TOOL_FILE")]
+    pub pre_tool_context_file: Option<PathBuf>,
+
     /// Enable debug output
     #[clap(long, default_value_t = false)]
     pub debug: bool,
@@ -100,6 +109,8 @@ impl Default for Args {
             format: OutputFormat::ProgressBar,
             cache_duration: 60,
             monitor_events: MonitorEvent::All,
+            user_prompt_context_file: None,
+            pre_tool_context_file: None,
             disabled: false,
             debug: false,
             diagnostic: false,
