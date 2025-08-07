@@ -408,7 +408,7 @@ impl SystemContextHook {
                 let mut output = self.format_output(&usage);
                 // Add reminder text to the end of context
                 output.push_str("\nAsk me any clarifying questions first before proceeding.");
-                output.push_str("\nReminder: Use your sub-agents");
+                output.push_str("\nReminder: Use your sub-agents and plan accordingly. For example, a list of TODOs could be: \n 1. Research [user topic] using web-research-agent and find relevant project files using project-information-agent in parallel. 2. Implement the feature using implementation-agent. 3. Review the implementation using the review-agent. 4. Test the feature using executor-agent.");
 
                 logger::log_sending_output(
                     &format!("{:?}", self.args.format),
