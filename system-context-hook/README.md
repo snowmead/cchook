@@ -11,6 +11,7 @@ A Claude Code hook that monitors context window usage by calling Anthropic's off
 - **Multiple Output Formats**: Progress bar or JSON output
 - **Dual Event Support**: Monitors UserPromptSubmit and PreToolUse events
 - **Proactive Context Awareness**: Shows usage before Claude processes your request
+- **Agent Orchestration Guidance**: Provides workflow suggestions to Claude for complex tasks
 - **Model Auto-Detection**: Automatically detects context window size for Claude models
 
 ## Installation
@@ -107,23 +108,39 @@ system-context-hook --debug
 ## Output Examples
 
 ### Progress Bar Format (Default)
-```
+
+```text
 • Context Window Usage [█████████░░░░░░░░░░░░░░░░░░░░] 45% (90,000/200,000)
+
+Ask me any clarifying questions first before proceeding.
+Reminder: Use your sub-agents and plan accordingly. For example, a list of TODOs could be: 
+ 1. Research [user topic] using web-research-agent and find relevant project files using project-information-agent in parallel. 2. Implement the feature using implementation-agent. 3. Review the implementation using the review-agent. 4. Test the feature using executor-agent.
 ```
 
 ### Warning State
-```
+
+```text
 ! Context Window Usage [████████████████████████░░░░░░] 85% (170,000/200,000)
 → Context usage is approaching limits
+
+Ask me any clarifying questions first before proceeding.
+Reminder: Use your sub-agents and plan accordingly. For example, a list of TODOs could be: 
+ 1. Research [user topic] using web-research-agent and find relevant project files using project-information-agent in parallel. 2. Implement the feature using implementation-agent. 3. Review the implementation using the review-agent. 4. Test the feature using executor-agent.
 ```
 
 ### Critical State
-```
+
+```text
 ▲ Context Window Usage [██████████████████████████████] 95% (190,000/200,000)
-→ Consider using /compact to reduce context usage
+→ Ask me if we should mark anything down in an md file to remember anything important as we are reaching critical context window thresholds.
+
+Ask me any clarifying questions first before proceeding.
+Reminder: Use your sub-agents and plan accordingly. For example, a list of TODOs could be: 
+ 1. Research [user topic] using web-research-agent and find relevant project files using project-information-agent in parallel. 2. Implement the feature using implementation-agent. 3. Review the implementation using the review-agent. 4. Test the feature using executor-agent.
 ```
 
 ### JSON Format
+
 ```json
 {
   "tokens_used": 90000,
@@ -142,7 +159,16 @@ system-context-hook --debug
 3. **Cache Check**: Looks for cached token count based on content hash
 4. **API Call**: If not cached, calls Anthropic's token counting API
 5. **Output**: Displays context usage with clean progress bar
-6. **Proactive Awareness**: Users see context usage before Claude processes their request
+6. **Context Provision**: For UserPromptSubmit events, also provides guidance text to Claude Code about using sub-agents and planning
+7. **Proactive Awareness**: Users see context usage before Claude processes their request
+
+### Additional Context Provided to Claude
+
+When processing UserPromptSubmit events, the hook provides additional guidance text to Claude Code:
+
+- Reminds Claude to ask clarifying questions before proceeding
+- Suggests using specialized sub-agents for complex tasks
+- Provides workflow examples for common development patterns
 
 ## Performance
 
@@ -154,16 +180,19 @@ system-context-hook --debug
 ## Troubleshooting
 
 ### No Output
+
 - Check if `ANTHROPIC_API_KEY` is set
 - Verify the hook is not disabled
 - Enable debug mode: `export SYSTEM_CONTEXT_DEBUG=1`
 
 ### API Errors
+
 - Verify your API key has access to the token counting endpoint
 - Check if you're hitting rate limits
 - Without API access, the hook cannot determine token count
 
 ### Cache Issues
+
 - Cache is stored in `/tmp/claude-system-context-{session_id}/`
 - Clear cache by removing this directory
 - Cache automatically expires after the configured duration
