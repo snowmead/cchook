@@ -209,30 +209,29 @@ impl SystemContextHook {
     /// Format output based on settings
     fn format_output(&self, usage: &ContextUsage) -> String {
         match self.args.format {
-            OutputFormat::GameBar => {
+            OutputFormat::ProgressBar => {
                 let mut output = String::new();
 
-                // Game-style exhaustion bar (reversed from stamina)
                 let bar_width = 30;
                 let filled =
                     ((usage.percentage_used / 100.0 * bar_width as f64) as usize).min(bar_width);
                 let empty = bar_width.saturating_sub(filled);
 
-                // Choose color/style based on exhaustion level
-                let (icon, color_hint) =
+                // Choose status indicator based on usage level
+                let (indicator, status_hint) =
                     if usage.percentage_used >= self.args.critical_threshold as f64 {
-                        ("💀", "[CRITICAL]")
+                        ("▲", "[CRITICAL]")
                     } else if usage.percentage_used >= self.args.warning_threshold as f64 {
-                        ("⚡", "[WARNING]")
+                        ("!", "[WARNING]")
                     } else {
-                        ("⚔️", "")
+                        ("•", "")
                     };
 
-                // Format: ⚔️ EXHAUSTION [████░░░░░░░░░░░░░░░░] 3% (6,443/200,000)
-                if color_hint.is_empty() {
+                // Format: • Context Window Usage [████░░░░░░░░░░░░░░░░] 3% (6,443/200,000)
+                if status_hint.is_empty() {
                     output.push_str(&format!(
-                        "\n{} CONTEXT WINDOW EXHAUSTION [{}{}] {:.0}% ({}/{})\n",
-                        icon,
+                        "\n{} Context Window Usage [{}{}] {:.0}% ({}/{})\n",
+                        indicator,
                         "█".repeat(filled),
                         "░".repeat(empty),
                         usage.percentage_used,
@@ -241,22 +240,22 @@ impl SystemContextHook {
                     ));
                 } else {
                     output.push_str(&format!(
-                        "\n{} CONTEXT WINDOW EXHAUSTION [{}{}] {:.0}% ({}/{}) {}\n",
-                        icon,
+                        "\n{} Context Window Usage [{}{}] {:.0}% ({}/{}) {}\n",
+                        indicator,
                         "█".repeat(filled),
                         "░".repeat(empty),
                         usage.percentage_used,
                         Self::format_number(usage.tokens_used),
                         Self::format_number(usage.window_size),
-                        color_hint
+                        status_hint
                     ));
                 }
 
-                // Add warning messages if needed
+                // Add professional warning messages if needed
                 if usage.percentage_used >= self.args.critical_threshold as f64 {
-                    output.push_str("💊 Use /compact to reduce exhaustion!\n");
+                    output.push_str("→ Ask me if we should mark anything down in an md file to remember anything important as we are reaching critical context window thresholds.\n");
                 } else if usage.percentage_used >= self.args.warning_threshold as f64 {
-                    output.push_str("⚡ Exhaustion building up...\n");
+                    output.push_str("→ Context usage is approaching limits\n");
                 }
 
                 output

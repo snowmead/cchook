@@ -94,7 +94,7 @@ fn test_hook_shows_context_on_user_prompt() {
 
     // Should output context information
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("CONTEXT WINDOW EXHAUSTION"));
+    assert!(stdout.contains("Context Window Usage"));
     assert!(stdout.contains("%"));
     assert!(stdout.contains("Reminder: Use your sub-agents"));
 }
@@ -134,7 +134,7 @@ fn test_hook_monitors_all_events_by_default() {
 
     // Should output context information since default is "all" events
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("CONTEXT WINDOW EXHAUSTION"));
+    assert!(stdout.contains("Context Window Usage"));
     assert!(stdout.contains("%"));
 }
 

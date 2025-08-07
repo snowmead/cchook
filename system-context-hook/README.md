@@ -1,16 +1,17 @@
 # System Context Hook
 
-A Claude Code hook that monitors context window usage by calling Anthropic's official token counting API. Provides real-time feedback about how much of the context window is being used and warns when approaching limits.
+A Claude Code hook that monitors context window usage by calling Anthropic's official token counting API. Provides real-time feedback about how much of the context window is being used with a clean progress bar interface and configurable warnings.
 
 ## Features
 
 - **Accurate Token Counting**: Uses Anthropic's official `/v1/messages/count_tokens` API endpoint
-- **Smart Caching**: Caches token counts to avoid redundant API calls
-- **Configurable Warnings**: Set custom thresholds for warnings and critical alerts
-- **Multiple Output Formats**: Simple one-line, detailed multi-line, or JSON output
-- **Multi-Event Support**: Monitors UserPromptSubmit, PreToolUse, and PostToolUse events
-- **Proactive Context Display**: Shows context usage across all monitored events
-- **Model Auto-Detection**: Automatically detects context window size based on model
+- **Smart Caching**: Caches token counts to avoid redundant API calls using content-based hashing
+- **Clean Progress Bar**: Visual progress indicator showing context usage with professional styling
+- **Configurable Thresholds**: Set custom warning and critical alert percentages
+- **Multiple Output Formats**: Progress bar or JSON output
+- **Dual Event Support**: Monitors UserPromptSubmit and PreToolUse events
+- **Proactive Context Awareness**: Shows usage before Claude processes your request
+- **Model Auto-Detection**: Automatically detects context window size for Claude models
 
 ## Installation
 
@@ -48,22 +49,12 @@ Add to your Claude Code settings (`~/.claude/settings.json`):
           }
         ]
       }
-    ],
-    "PostToolUse": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "system-context-hook"
-          }
-        ]
-      }
     ]
   }
 }
 ```
 
-By default, the hook monitors all supported event types (UserPromptSubmit, PreToolUse, PostToolUse). You can configure which events to monitor using the `--monitor-events` flag or `SYSTEM_CONTEXT_MONITOR_EVENTS` environment variable.
+By default, the hook monitors both supported event types (UserPromptSubmit and PreToolUse). You can configure which events to monitor using the `--monitor-events` flag or `SYSTEM_CONTEXT_MONITOR_EVENTS` environment variable.
 
 ## Usage
 
@@ -74,9 +65,9 @@ By default, the hook monitors all supported event types (UserPromptSubmit, PreTo
 - `SYSTEM_CONTEXT_WINDOW_SIZE`: Override context window size
 - `SYSTEM_CONTEXT_WARNING_THRESHOLD`: Warning threshold percentage (default: 80)
 - `SYSTEM_CONTEXT_CRITICAL_THRESHOLD`: Critical threshold percentage (default: 90)
-- `SYSTEM_CONTEXT_FORMAT`: Output format: `simple`, `detailed`, or `json` (default: `simple`)
+- `SYSTEM_CONTEXT_FORMAT`: Output format: `progress-bar` or `json` (default: `progress-bar`)
 - `SYSTEM_CONTEXT_CACHE_DURATION`: Cache duration in seconds (default: 60)
-- `SYSTEM_CONTEXT_MONITOR_EVENTS`: Which events to monitor: `all`, `user-prompt`, `pre-tool`, `post-tool` (default: `all`)
+- `SYSTEM_CONTEXT_MONITOR_EVENTS`: Which events to monitor: `all`, `user-prompt`, `pre-tool` (default: `all`)
 - `SYSTEM_CONTEXT_DISABLED`: Set to `true` to disable the hook
 - `SYSTEM_CONTEXT_DEBUG`: Enable debug logging
 
@@ -91,8 +82,8 @@ system-context-hook --model claude-3-5-sonnet-20241022
 # Set custom thresholds
 system-context-hook --warning-threshold 70 --critical-threshold 85
 
-# Use detailed output format
-system-context-hook --format detailed
+# Use JSON output format
+system-context-hook --format json
 
 # Monitor only UserPromptSubmit events
 system-context-hook --monitor-events user-prompt
@@ -102,31 +93,34 @@ system-context-hook --monitor-events pre-tool
 
 # Monitor all events (default)
 system-context-hook --monitor-events all
+
+# Enable diagnostic mode
+system-context-hook --diagnostic
+
+# Disable the hook
+system-context-hook --disabled
+
+# Enable debug output
+system-context-hook --debug
 ```
 
 ## Output Examples
 
-### Simple Format (Default)
+### Progress Bar Format (Default)
 ```
-[Context: 45% used, 55% remaining (90,000/200,000 tokens)]
+• Context Window Usage [█████████░░░░░░░░░░░░░░░░░░░░] 45% (90,000/200,000)
 ```
 
 ### Warning State
 ```
-[Context Warning: 85% used, 15% remaining (170,000/200,000 tokens)]
+! Context Window Usage [████████████████████████░░░░░░] 85% (170,000/200,000)
+→ Context usage is approaching limits
 ```
 
 ### Critical State
 ```
-[Context Critical: 95% used, 5% remaining (190,000/200,000 tokens)]
-```
-
-### Detailed Format
-```
-[Context Usage]
-Tokens Used: 90,000 (45.0%)
-Tokens Remaining: 110,000 (55.0%)
-Context Window: 200,000 tokens
+▲ Context Window Usage [██████████████████████████████] 95% (190,000/200,000)
+→ Consider using /compact to reduce context usage
 ```
 
 ### JSON Format
@@ -143,12 +137,12 @@ Context Window: 200,000 tokens
 
 ## How It Works
 
-1. **Event Trigger**: Activates on configured events (UserPromptSubmit, PreToolUse, PostToolUse)
+1. **Event Trigger**: Activates on configured events (UserPromptSubmit, PreToolUse)
 2. **Transcript Parsing**: Reads the conversation transcript from Claude Code
 3. **Cache Check**: Looks for cached token count based on content hash
 4. **API Call**: If not cached, calls Anthropic's token counting API
-5. **Output**: Displays context usage before event processing
-6. **Proactive Awareness**: Users see context usage throughout their Claude Code session
+5. **Output**: Displays context usage with clean progress bar
+6. **Proactive Awareness**: Users see context usage before Claude processes their request
 
 ## Performance
 

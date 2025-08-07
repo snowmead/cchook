@@ -3,13 +3,13 @@
 use clap::{Parser, ValueEnum};
 use serde::Deserialize;
 
-/// Output format for stamina information
+/// Output format for context usage information
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum OutputFormat {
-    /// Game-style progress bar (default)
-    #[serde(rename = "game-bar")]
-    GameBar,
+    /// Progress bar display (default)
+    #[serde(rename = "progress-bar")]
+    ProgressBar,
     /// JSON format for machine processing
     Json,
 }
@@ -58,7 +58,7 @@ pub struct Args {
     #[arg(
         long,
         env = "SYSTEM_CONTEXT_FORMAT",
-        default_value = "game-bar",
+        default_value = "progress-bar",
         value_enum
     )]
     pub format: OutputFormat,
@@ -97,7 +97,7 @@ impl Default for Args {
             context_window_size: None,
             warning_threshold: 80,
             critical_threshold: 90,
-            format: OutputFormat::GameBar,
+            format: OutputFormat::ProgressBar,
             cache_duration: 60,
             monitor_events: MonitorEvent::All,
             disabled: false,
