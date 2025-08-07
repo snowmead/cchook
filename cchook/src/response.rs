@@ -192,7 +192,6 @@ impl Response {
     /// Suppress the tool's output
     pub fn with_suppressed_output(mut self) -> Self {
         self.suppress_output = true;
-        self.decision = Decision::SuppressOutput;
         self
     }
 
@@ -241,11 +240,17 @@ impl Response {
                 if let Some(reason) = &self.agent_message {
                     obj.insert("reason".to_string(), reason.clone().into());
                 }
+                if self.suppress_output {
+                    obj.insert("suppressOutput".to_string(), true.into());
+                }
             }
             Decision::Block => {
                 obj.insert("decision".to_string(), "block".into());
                 if let Some(reason) = &self.agent_message {
                     obj.insert("reason".to_string(), reason.clone().into());
+                }
+                if self.suppress_output {
+                    obj.insert("suppressOutput".to_string(), true.into());
                 }
             }
             Decision::Ask => {
@@ -253,14 +258,23 @@ impl Response {
                 if let Some(reason) = &self.agent_message {
                     obj.insert("reason".to_string(), reason.clone().into());
                 }
+                if self.suppress_output {
+                    obj.insert("suppressOutput".to_string(), true.into());
+                }
             }
             Decision::Continue => {
                 obj.insert("continue".to_string(), true.into());
+                if self.suppress_output {
+                    obj.insert("suppressOutput".to_string(), true.into());
+                }
             }
             Decision::Stop => {
                 obj.insert("continue".to_string(), false.into());
                 if let Some(reason) = &self.agent_message {
                     obj.insert("stopReason".to_string(), reason.clone().into());
+                }
+                if self.suppress_output {
+                    obj.insert("suppressOutput".to_string(), true.into());
                 }
             }
             Decision::SuppressOutput => {
@@ -354,5 +368,24 @@ mod tests {
         let json = response.to_json();
         assert_eq!(json["decision"], "ask");
         assert_eq!(json["reason"], "Need user confirmation");
+    }
+
+    #[test]
+    fn test_suppress_output_flag() {
+        // Test approve with suppressOutput
+        let response = Response::approve()
+            .with_reason("Auto-approved")
+            .with_suppressed_output();
+        let json = response.to_json();
+        assert_eq!(json["decision"], "approve");
+        assert_eq!(json["reason"], "Auto-approved");
+        assert_eq!(json["suppressOutput"], true);
+
+        // Test without suppressOutput
+        let response = Response::approve().with_reason("Approved");
+        let json = response.to_json();
+        assert_eq!(json["decision"], "approve");
+        assert_eq!(json["reason"], "Approved");
+        assert!(json.get("suppressOutput").is_none());
     }
 }

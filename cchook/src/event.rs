@@ -2,6 +2,53 @@
 //!
 //! This module provides simplified event structures that make it easier
 //! to work with different hook event types.
+//!
+//! ## Purpose
+//!
+//! This module contains the **developer-friendly API** - simplified types that
+//! provide an ergonomic interface for hook implementations. These types abstract
+//! away the complexity of the wire protocol and provide convenient helper methods.
+//!
+//! ## Key Differences from models.rs
+//!
+//! | models.rs (Wire Protocol) | event.rs (Ergonomic API) |
+//! |---------------------------|--------------------------|
+//! | `HookEvent::PreToolUse`   | `EventKind::PreTool`     |
+//! | `HookEvent::PostToolUse`  | `EventKind::PostTool`    |
+//! | Complex nested JSON       | Flattened structures     |
+//! | Direct serialization      | Helper methods           |
+//!
+//! ## Key Types
+//!
+//! - `Event` - Simplified event structure with helper methods
+//! - `EventKind` - Cleaner event type names (PreTool vs PreToolUse)
+//! - `ToolInfo` - Extracted tool information
+//! - `SessionInfo` - Session details
+//! - `Metadata` - Hook metadata builder
+//!
+//! ## Usage Example
+//!
+//! ```ignore
+//! use cchook::{Hook, Event, Response, approve, block};
+//!
+//! async fn process(&self, event: Event, logger: Option<&DebugLogger>) -> Response {
+//!     // Use helper methods instead of pattern matching
+//!     if event.is_pre_tool() && event.is_tool(ToolName::Bash) {
+//!         if let Some(params) = event.tool_params() {
+//!             // Process bash command
+//!         }
+//!     }
+//!     
+//!     // Check event types with convenient methods
+//!     if event.is_user_prompt_submit() {
+//!         if let Some(prompt) = event.prompt_text() {
+//!             // Process user prompt
+//!         }
+//!     }
+//!     
+//!     approve!()
+//! }
+//! ```
 
 use crate::error::Error;
 use crate::models::{HookInput, ToolName};

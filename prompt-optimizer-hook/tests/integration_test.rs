@@ -52,7 +52,10 @@ async fn test_hook_processes_user_prompt_submit() {
 
     // Should approve and let prompt through
     let json = response.to_json();
-    assert_eq!(json.get("decision").and_then(|v| v.as_str()), Some("approve"));
+    assert_eq!(
+        json.get("decision").and_then(|v| v.as_str()),
+        Some("approve")
+    );
 }
 
 #[tokio::test]
@@ -80,7 +83,10 @@ async fn test_hook_ignores_other_events() {
     let response = hook.process(event, None).await;
     let json = response.to_json();
     // For non-UserPromptSubmit events, the hook returns approve
-    assert_eq!(json.get("decision").and_then(|v| v.as_str()), Some("approve"));
+    assert_eq!(
+        json.get("decision").and_then(|v| v.as_str()),
+        Some("approve")
+    );
 }
 
 #[tokio::test]
@@ -93,7 +99,10 @@ async fn test_hook_skips_short_prompts() {
 
     // Should approve without optimization
     let json = response.to_json();
-    assert_eq!(json.get("decision").and_then(|v| v.as_str()), Some("approve"));
+    assert_eq!(
+        json.get("decision").and_then(|v| v.as_str()),
+        Some("approve")
+    );
 }
 
 #[tokio::test]
@@ -108,7 +117,10 @@ async fn test_hook_skips_long_prompts() {
 
     // Should approve without optimization
     let json = response.to_json();
-    assert_eq!(json.get("decision").and_then(|v| v.as_str()), Some("approve"));
+    assert_eq!(
+        json.get("decision").and_then(|v| v.as_str()),
+        Some("approve")
+    );
 }
 
 #[tokio::test]
@@ -122,7 +134,10 @@ async fn test_hook_disabled() {
 
     // Should approve without processing
     let json = response.to_json();
-    assert_eq!(json.get("decision").and_then(|v| v.as_str()), Some("approve"));
+    assert_eq!(
+        json.get("decision").and_then(|v| v.as_str()),
+        Some("approve")
+    );
 }
 
 #[tokio::test]
@@ -156,7 +171,7 @@ async fn test_needs_optimization() {
         "Please implement a factorial function in the math module with proper error handling",
         5
     ));
-    
+
     // This prompt has quality indicators and specific context
     assert!(!needs_optimization(
         "Implement error handling for the database connection module",

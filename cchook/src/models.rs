@@ -2,6 +2,31 @@
 //!
 //! This module defines the fundamental types used throughout cchook,
 //! including hook events, tool names, and I/O structures.
+//!
+//! ## Purpose
+//!
+//! This module contains the **wire protocol** types - the exact structures that
+//! Claude Code sends to and expects from hooks. These types handle the direct
+//! JSON serialization/deserialization with Claude Code's hook system.
+//!
+//! ## Key Types
+//!
+//! - `HookEvent` - The official hook event names as defined by Claude Code
+//! - `HookInput` - The JSON structure Claude Code sends to hooks (with variants for each event)
+//! - `HookResponse` - The JSON structure hooks must return to Claude Code
+//! - `ToolName` - Enumeration of available Claude Code tools
+//!
+//! ## Usage
+//!
+//! These types are typically not used directly by hook implementations. Instead,
+//! they are used internally by the framework to:
+//!
+//! 1. Deserialize incoming JSON from stdin into `HookInput`
+//! 2. Convert to the simpler `Event` type (from event.rs) for hook processing
+//! 3. Serialize `HookResponse` back to stdout
+//!
+//! For writing hooks, prefer using the ergonomic API in `event.rs` which provides
+//! a cleaner interface with helper methods.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

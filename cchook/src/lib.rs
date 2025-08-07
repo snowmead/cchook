@@ -74,6 +74,7 @@ pub mod params;
 pub mod response;
 pub mod runner;
 pub mod state;
+pub mod transcript;
 
 // Public exports
 pub use debug::{DebugConfig, DebugFormat, DebugLogger, LogLevel};
@@ -88,6 +89,11 @@ pub use response::{ExitCode, Response};
 pub use runner::{HookConfig, HookRunner, HookRunnerBuilder};
 pub use state::{
     DynamicStore, FileStore, MemoryStore, StateStore, StateStoreBuilder, StoreMetadata,
+};
+pub use transcript::{
+    extract_messages, extract_text_content, filter_by_type, get_summary, parse_messages,
+    parse_messages_from_string, parse_transcript, parse_transcript_from_string, Message,
+    TranscriptEntry, TranscriptMessage,
 };
 
 use async_trait::async_trait;

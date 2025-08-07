@@ -1,0 +1,29 @@
+[package]
+name = "system-context-hook"
+version = "0.1.0"
+edition = "2021"
+authors = ["Claude Code <claude@anthropic.com>"]
+description = "Claude Code hook for monitoring context window usage"
+license = "MIT"
+repository = "https://github.com/yourusername/argus"
+
+[dependencies]
+cchook = { path = "../cchook" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+async-trait = "0.1"
+clap = { version = "4.5", features = ["derive", "env"] }
+reqwest = { version = "0.12", features = ["json"] }
+chrono = { version = "0.4", features = ["serde"] }
+sha2 = "0.10"
+hex = "0.4"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dotenv = "0.15"
+thiserror = "1.0"
+
+[dev-dependencies]
+tempfile = "3.10"
+wiremock = "0.6"

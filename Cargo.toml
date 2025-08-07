@@ -1,5 +1,5 @@
 [workspace]
-members = ["cchook", "argus-hook", "bash-validator-hook", "prompt-optimizer-hook", "hook-stream"]
+members = ["cchook", "argus-hook", "bash-validator-hook", "prompt-optimizer-hook", "hook-stream", "system-context-hook"]
 resolver = "2"
 
 [workspace.dependencies]

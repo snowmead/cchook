@@ -7,8 +7,8 @@ use crate::{analyzer, cli, logger, models};
 use anyhow::Context;
 use async_trait::async_trait;
 use cchook::{
-    approve, block_policy, DebugLogger, DynamicStore, Event, Hook, Metadata, Response, StateStore,
-    StateStoreBuilder,
+    approve, block_policy, parse_messages, DebugLogger, DynamicStore, Event, Hook, Metadata,
+    Response, StateStore, StateStoreBuilder,
 };
 use std::sync::Arc;
 
@@ -94,22 +94,30 @@ impl ArgusHook {
         }
 
         // Read transcript
-        let transcript = match tokio::fs::read_to_string(&event.session.transcript_path).await {
-            Ok(content) => content,
-            Err(e) => {
-                logger::log_exit(
-                    0,
-                    &format!("No transcript available: {}", e),
-                    self.args.debug,
-                );
-                if let Some(log) = logger {
-                    log.warn(format!("Cannot read transcript: {}", e))
-                        .await
-                        .ok();
+        let transcript =
+            match parse_messages(std::path::Path::new(&event.session.transcript_path)).await {
+                Ok(messages) => {
+                    // Convert structured messages to formatted string for analyzer
+                    messages
+                        .iter()
+                        .map(|msg| format!("{}: {}", msg.role, msg.content))
+                        .collect::<Vec<_>>()
+                        .join("\n\n")
                 }
-                return Ok(approve!());
-            }
-        };
+                Err(e) => {
+                    logger::log_exit(
+                        0,
+                        &format!("No transcript available: {}", e),
+                        self.args.debug,
+                    );
+                    if let Some(log) = logger {
+                        log.warn(format!("Cannot read transcript: {}", e))
+                            .await
+                            .ok();
+                    }
+                    return Ok(approve!());
+                }
+            };
 
         logger::log_analysis_start(self.args.debug);
 

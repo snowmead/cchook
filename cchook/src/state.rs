@@ -190,7 +190,7 @@ impl StateStore for FileStore {
 
     async fn list_keys(&self, prefix: Option<&str>) -> Result<Vec<String>> {
         use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-        
+
         let mut keys = Vec::new();
         let mut entries = tokio::fs::read_dir(&self.base_path).await?;
 
